@@ -1,0 +1,28 @@
+name: Build macOS App
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build TinyTextEditor.app
+        run: ./scripts/build_app.sh
+
+      - name: Package TinyTextEditor.app zip
+        run: ditto -c -k --sequesterRsrc --keepParent build/TinyTextEditor.app build/TinyTextEditor-macOS.zip
+
+      - name: Upload macOS App Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TinyTextEditor-macOS
+          path: build/TinyTextEditor-macOS.zip

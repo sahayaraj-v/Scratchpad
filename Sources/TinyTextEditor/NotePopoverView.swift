@@ -29,6 +29,10 @@ struct NotePopoverView: View {
             focusTrigger = UUID()
             store.refreshLaunchAtLoginStatus()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .tinyNotesPopoverDidOpen)) { _ in
+            focusTrigger = UUID()
+            store.refreshLaunchAtLoginStatus()
+        }
         .onDisappear {
             store.saveImmediately()
         }

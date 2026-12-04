@@ -47,6 +47,9 @@ cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
 cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS_DIR/Info.plist"
 chmod +x "$MACOS_DIR/$APP_NAME"
 
+echo "Generating AppIcon.icns..."
+swift "$ROOT_DIR/scripts/generate_icon.swift" "$RESOURCES_DIR/AppIcon.icns"
+
 if command -v codesign >/dev/null 2>&1; then
     echo "Ad-hoc signing $APP_BUNDLE..."
     codesign --force --deep --sign - "$APP_BUNDLE"

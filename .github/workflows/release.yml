@@ -1,0 +1,96 @@
+name: Release macOS App
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build universal Scratchpad.app
+        run: |
+          ./scripts/build_app.sh --universal --version "${{ steps.meta.outputs.version }}"
+          lipo -info build/Scratchpad.app/Contents/MacOS/Scratchpad
+
+      - name: Package ZIP, DMG, and checksums
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          ZIP_NAME="Scratchpad-${VERSION}-macOS.zip"
+          DMG_NAME="Scratchpad-${VERSION}-macOS.dmg"
+
+          ditto -c -k --sequesterRsrc --keepParent build/Scratchpad.app "build/${ZIP_NAME}"
+
+          STAGING_DIR="build/dmg-staging"
+          rm -rf "$STAGING_DIR"
+          mkdir -p "$STAGING_DIR"
+          cp -R build/Scratchpad.app "$STAGING_DIR/"
+          ln -s /Applications "$STAGING_DIR/Applications"
+
+          hdiutil create \
+            -volname "Scratchpad" \
+            -srcfolder "$STAGING_DIR" \
+            -ov \
+            -format UDZO \
+            "build/${DMG_NAME}"
+
+          rm -rf "$STAGING_DIR"
+
+          (cd build && shasum -a 256 "${ZIP_NAME}" "${DMG_NAME}" > SHA256SUMS.txt)
+          cat build/SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          ZIP_PATH="build/Scratchpad-${VERSION}-macOS.zip"
+          DMG_PATH="build/Scratchpad-${VERSION}-macOS.dmg"
+          SUMS_PATH="build/SHA256SUMS.txt"
+
+          cat <<EOF > build/release-notes.md
+          ## Scratchpad ${TAG}
+
+          Universal macOS menu bar app (Apple Silicon & Intel, requires macOS 13.0+).
+
+          ### Install
+          1. Download **Scratchpad-${VERSION}-macOS.dmg** (or **Scratchpad-${VERSION}-macOS.zip**).
+          2. Drag **Scratchpad.app** into your **Applications** folder.
+          3. Because this build is ad-hoc signed, on first launch right-click **Scratchpad.app** → **Open** (or run \`xattr -cr /Applications/Scratchpad.app\`).
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_PATH" "$DMG_PATH" "$SUMS_PATH" --clobber
+          else
+            gh release create "$TAG" "$ZIP_PATH" "$DMG_PATH" "$SUMS_PATH" \
+              --title "Scratchpad ${TAG}" \
+              --notes-file build/release-notes.md \
+              --generate-notes
+          fi

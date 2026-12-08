@@ -15,14 +15,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build TinyTextEditor.app
+      - name: Build Scratchpad.app
         run: ./scripts/build_app.sh
 
-      - name: Package TinyTextEditor.app zip
-        run: ditto -c -k --sequesterRsrc --keepParent build/TinyTextEditor.app build/TinyTextEditor-macOS.zip
+      - name: Package Scratchpad.app zip
+        run: ditto -c -k --sequesterRsrc --keepParent build/Scratchpad.app build/Scratchpad-macOS.zip
 
       - name: Upload macOS App Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TinyTextEditor-macOS
-          path: build/TinyTextEditor-macOS.zip
+          name: Scratchpad-macOS
+          path: build/Scratchpad-macOS.zip

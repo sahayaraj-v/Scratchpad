@@ -3,6 +3,7 @@ import SwiftUI
 
 struct NotePopoverView: View {
     @ObservedObject var store: NoteStore
+    @ObservedObject var hotKeyManager: HotKeyManager
     @State private var focusTrigger = UUID()
     @State private var showCopiedFeedback = false
     @State private var showClearConfirm = false
@@ -12,7 +13,7 @@ struct NotePopoverView: View {
             headerBar
             Divider()
             editorArea
-            if let error = store.launchAtLoginError {
+            if let error = activeErrorMessage {
                 Divider()
                 Text(error)
                     .font(.caption2)
@@ -24,12 +25,12 @@ struct NotePopoverView: View {
             Divider()
             footerBar
         }
-        .frame(width: 380, height: 440)
+        .frame(width: 380, height: 460)
         .onAppear {
             focusTrigger = UUID()
             store.refreshLaunchAtLoginStatus()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .tinyNotesPopoverDidOpen)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .scratchpadPopoverDidOpen)) { _ in
             focusTrigger = UUID()
             store.refreshLaunchAtLoginStatus()
         }
@@ -38,11 +39,15 @@ struct NotePopoverView: View {
         }
     }
 
+    private var activeErrorMessage: String? {
+        hotKeyManager.errorMessage ?? store.launchAtLoginError
+    }
+
     private var headerBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "note.text")
+            ScratchpadGlyph(size: 16)
                 .foregroundStyle(.secondary)
-            Text("Tiny Notes")
+            Text("Scratchpad")
                 .font(.headline)
 
             Text(store.isSaved ? "Saved" : "Saving…")
@@ -141,29 +146,39 @@ struct NotePopoverView: View {
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
-            Text("\(store.wordCount) words · \(store.characterCount) chars")
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                HotKeyRecorderView(hotKeyManager: hotKeyManager) {
+                    focusTrigger = UUID()
+                }
+
+                Spacer()
+
+                Toggle("Start at Login", isOn: Binding(
+                    get: { store.launchAtLoginEnabled },
+                    set: { store.setLaunchAtLogin($0) }
+                ))
+                .toggleStyle(.checkbox)
+                .font(.caption)
+            }
+
+            HStack(spacing: 10) {
+                Text("\(store.wordCount) words · \(store.characterCount) chars")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+
+                Spacer()
+
+                Button("Quit") {
+                    store.saveImmediately()
+                    NSApplication.shared.terminate(nil)
+                }
+                .buttonStyle(.borderless)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .monospacedDigit()
-
-            Spacer()
-
-            Toggle("Start at Login", isOn: Binding(
-                get: { store.launchAtLoginEnabled },
-                set: { store.setLaunchAtLogin($0) }
-            ))
-            .toggleStyle(.checkbox)
-            .font(.caption)
-
-            Button("Quit") {
-                store.saveImmediately()
-                NSApplication.shared.terminate(nil)
+                .keyboardShortcut("q", modifiers: .command)
             }
-            .buttonStyle(.borderless)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .keyboardShortcut("q", modifiers: .command)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

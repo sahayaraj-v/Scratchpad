@@ -25,12 +25,23 @@ final class NoteStore: ObservableObject {
 
     init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let appFolder = appSupport.appendingPathComponent("TinyTextEditor", isDirectory: true)
+        let appFolder = appSupport.appendingPathComponent("Scratchpad", isDirectory: true)
         try? FileManager.default.createDirectory(at: appFolder, withIntermediateDirectories: true)
         self.fileURL = appFolder.appendingPathComponent("notes.txt")
 
+        migrateLegacyNotesIfNeeded(appSupport: appSupport)
         loadNote()
         setupLaunchAtLogin()
+    }
+
+    private func migrateLegacyNotesIfNeeded(appSupport: URL) {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: fileURL.path) else { return }
+        let legacyURL = appSupport
+            .appendingPathComponent("TinyTextEditor", isDirectory: true)
+            .appendingPathComponent("notes.txt")
+        guard fm.fileExists(atPath: legacyURL.path) else { return }
+        try? fm.copyItem(at: legacyURL, to: fileURL)
     }
 
     var wordCount: Int {

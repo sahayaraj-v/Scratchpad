@@ -2,13 +2,20 @@ import AppKit
 import Foundation
 
 guard CommandLine.arguments.count >= 2 else {
-    fputs("Usage: swift generate_icon.swift <output-icns-path>\n", stderr)
+    fputs("Usage: swift generate_icon.swift <output-icns-path> [source-image-path]\n", stderr)
     exit(1)
 }
 
 let outputIcnsPath = CommandLine.arguments[1]
+let sourceImagePath: String? = CommandLine.arguments.count >= 3 ? CommandLine.arguments[2] : nil
+let sourceImage: NSImage? = sourceImagePath.flatMap { NSImage(contentsOfFile: $0) }
+
+if let sourceImagePath, sourceImage == nil {
+    fputs("Warning: Could not load source icon image at \(sourceImagePath); falling back to vector artwork.\n", stderr)
+}
+
 let tempDir = FileManager.default.temporaryDirectory
-    .appendingPathComponent("TinyTextEditor-\(UUID().uuidString).iconset", isDirectory: true)
+    .appendingPathComponent("Scratchpad-\(UUID().uuidString).iconset", isDirectory: true)
 
 try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 defer {
@@ -33,35 +40,80 @@ func renderIcon(pixelSize: Int) -> Data? {
 
     rep.size = NSSize(width: pixelSize, height: pixelSize)
     NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let context = NSGraphicsContext(bitmapImageRep: rep)
+    context?.imageInterpolation = .high
+    NSGraphicsContext.current = context
 
     let size = CGFloat(pixelSize)
-    let margin = size * 0.08
+    // Standard macOS Big Sur / Sonoma / Sequoia App Icon grid proportions (~82.5% inner squircle)
+    let margin = size * 0.088
     let cardRect = NSRect(x: margin, y: margin, width: size - margin * 2, height: size - margin * 2)
-    let cornerRadius = cardRect.width * 0.22
+    let cornerRadius = cardRect.width * 0.2237
+    let cardPath = NSBezierPath(roundedRect: cardRect, xRadius: cornerRadius, yRadius: cornerRadius)
 
-    // Subtle drop shadow
+    // Soft macOS icon drop shadow
     let shadow = NSShadow()
-    shadow.shadowColor = NSColor.black.withAlphaComponent(0.22)
-    shadow.shadowOffset = NSSize(width: 0, height: -size * 0.025)
-    shadow.shadowBlurRadius = size * 0.045
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.28)
+    shadow.shadowOffset = NSSize(width: 0, height: -size * 0.022)
+    shadow.shadowBlurRadius = size * 0.042
     shadow.set()
 
-    // Base rounded squircle card (warm paper)
-    let cardPath = NSBezierPath(roundedRect: cardRect, xRadius: cornerRadius, yRadius: cornerRadius)
-    let bgGradient = NSGradient(
-        starting: NSColor(calibratedRed: 1.0, green: 0.99, blue: 0.96, alpha: 1.0),
-        ending: NSColor(calibratedRed: 0.95, green: 0.93, blue: 0.89, alpha: 1.0)
-    )
-    bgGradient?.draw(in: cardPath, angle: -90)
+    // Base fill so the shadow renders cleanly under the clipped artwork
+    NSColor(calibratedRed: 0.96, green: 0.94, blue: 0.90, alpha: 1.0).setFill()
+    cardPath.fill()
 
-    // Clear shadow for inner elements
+    // Clear shadow for inner contents
     NSShadow().set()
 
-    // Clip to card for header band
     NSGraphicsContext.saveGraphicsState()
     cardPath.addClip()
 
+    if let sourceImage {
+        sourceImage.draw(
+            in: cardRect,
+            from: NSRect(origin: .zero, size: sourceImage.size),
+            operation: .sourceOver,
+            fraction: 1.0,
+            respectFlipped: true,
+            hints: [.interpolation: NSNumber(value: NSImageInterpolation.high.rawValue)]
+        )
+    } else {
+        drawFallbackArtwork(in: cardRect, size: size)
+    }
+
+    // Subtle top specular highlight for native macOS polish
+    let topHighlight = NSGradient(
+        starting: NSColor.white.withAlphaComponent(0.14),
+        ending: NSColor.white.withAlphaComponent(0.0)
+    )
+    let highlightRect = NSRect(
+        x: cardRect.minX,
+        y: cardRect.maxY - cardRect.height * 0.08,
+        width: cardRect.width,
+        height: cardRect.height * 0.08
+    )
+    topHighlight?.draw(in: highlightRect, angle: -90)
+
+    NSGraphicsContext.restoreGraphicsState()
+
+    // Crisp outer rim stroke
+    NSColor.black.withAlphaComponent(0.14).setStroke()
+    cardPath.lineWidth = max(1, size * 0.008)
+    cardPath.stroke()
+
+    NSGraphicsContext.restoreGraphicsState()
+    return rep.representation(using: .png, properties: [:])
+}
+
+func drawFallbackArtwork(in cardRect: NSRect, size: CGFloat) {
+    // Warm ivory paper background
+    let bgGradient = NSGradient(
+        starting: NSColor(calibratedRed: 0.99, green: 0.98, blue: 0.94, alpha: 1.0),
+        ending: NSColor(calibratedRed: 0.94, green: 0.92, blue: 0.87, alpha: 1.0)
+    )
+    bgGradient?.draw(in: cardRect, angle: -90)
+
+    // Slate-charcoal leather top binding strip
     let headerHeight = cardRect.height * 0.24
     let headerRect = NSRect(
         x: cardRect.minX,
@@ -70,55 +122,41 @@ func renderIcon(pixelSize: Int) -> Data? {
         height: headerHeight
     )
     let headerGradient = NSGradient(
-        starting: NSColor(calibratedRed: 0.99, green: 0.78, blue: 0.24, alpha: 1.0),
-        ending: NSColor(calibratedRed: 0.95, green: 0.65, blue: 0.14, alpha: 1.0)
+        starting: NSColor(calibratedRed: 0.25, green: 0.28, blue: 0.30, alpha: 1.0),
+        ending: NSColor(calibratedRed: 0.17, green: 0.19, blue: 0.21, alpha: 1.0)
     )
     headerGradient?.draw(in: headerRect, angle: -90)
 
-    // Subtle divider under header
-    NSColor(calibratedRed: 0.85, green: 0.56, blue: 0.10, alpha: 0.45).setFill()
-    NSRect(x: cardRect.minX, y: headerRect.minY, width: cardRect.width, height: max(1, size * 0.008)).fill()
+    // Brushed gold accent seam
+    let seamHeight = max(1, size * 0.016)
+    let seamRect = NSRect(x: cardRect.minX, y: headerRect.minY - seamHeight, width: cardRect.width, height: seamHeight)
+    let seamGradient = NSGradient(
+        starting: NSColor(calibratedRed: 0.88, green: 0.72, blue: 0.42, alpha: 1.0),
+        ending: NSColor(calibratedRed: 0.72, green: 0.54, blue: 0.25, alpha: 1.0)
+    )
+    seamGradient?.draw(in: seamRect, angle: -90)
 
-    NSGraphicsContext.restoreGraphicsState()
-
-    // Crisp outer border
-    NSColor.black.withAlphaComponent(0.10).setStroke()
-    cardPath.lineWidth = max(1, size * 0.012)
-    cardPath.stroke()
-
-    // Ruled note lines
-    let lineStartX = cardRect.minX + cardRect.width * 0.14
-    let lineEndX = cardRect.maxX - cardRect.width * 0.14
-    let lineColor = NSColor(calibratedRed: 0.62, green: 0.64, blue: 0.68, alpha: 0.45)
-    lineColor.setStroke()
-
-    let lineCount = 4
-    let bodyTop = headerRect.minY - cardRect.height * 0.14
-    let lineSpacing = cardRect.height * 0.14
-    for i in 0..<lineCount {
-        let y = bodyTop - CGFloat(i) * lineSpacing
-        let endX = (i == lineCount - 1) ? (lineStartX + (lineEndX - lineStartX) * 0.62) : lineEndX
+    // Ruled lines
+    NSColor(calibratedRed: 0.65, green: 0.64, blue: 0.60, alpha: 0.35).setStroke()
+    let lineCount = 6
+    let spacing = (headerRect.minY - cardRect.minY) / CGFloat(lineCount + 1)
+    for i in 1...lineCount {
+        let y = headerRect.minY - CGFloat(i) * spacing
         let line = NSBezierPath()
-        line.move(to: NSPoint(x: lineStartX, y: y))
-        line.line(to: NSPoint(x: endX, y: y))
-        line.lineWidth = max(1, size * 0.022)
-        line.lineCapStyle = .round
+        line.move(to: NSPoint(x: cardRect.minX, y: y))
+        line.line(to: NSPoint(x: cardRect.maxX, y: y))
+        line.lineWidth = max(1, size * 0.004)
         line.stroke()
     }
 
-    // Accent dot/pen nib indicator in header
-    let dotSize = size * 0.045
-    let dotRect = NSRect(
-        x: cardRect.minX + cardRect.width * 0.14,
-        y: headerRect.midY - dotSize / 2,
-        width: dotSize,
-        height: dotSize
-    )
-    NSColor.white.withAlphaComponent(0.85).setFill()
-    NSBezierPath(ovalIn: dotRect).fill()
-
-    NSGraphicsContext.restoreGraphicsState()
-    return rep.representation(using: .png, properties: [:])
+    // Soft terracotta left margin line
+    let marginX = cardRect.minX + cardRect.width * 0.16
+    NSColor(calibratedRed: 0.85, green: 0.42, blue: 0.38, alpha: 0.45).setStroke()
+    let marginLine = NSBezierPath()
+    marginLine.move(to: NSPoint(x: marginX, y: cardRect.minY))
+    marginLine.line(to: NSPoint(x: marginX, y: headerRect.minY))
+    marginLine.lineWidth = max(1, size * 0.005)
+    marginLine.stroke()
 }
 
 let iconSpecs: [(name: String, pixels: Int)] = [

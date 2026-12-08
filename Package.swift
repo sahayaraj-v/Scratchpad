@@ -2,20 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "TinyTextEditor",
+    name: "Scratchpad",
     platforms: [
         .macOS(.v13)
     ],
     products: [
         .executable(
-            name: "TinyTextEditor",
-            targets: ["TinyTextEditor"]
+            name: "Scratchpad",
+            targets: ["Scratchpad"]
         )
     ],
     targets: [
         .executableTarget(
-            name: "TinyTextEditor",
-            path: "Sources/TinyTextEditor"
+            name: "Scratchpad",
+            path: "Sources/Scratchpad"
         )
     ]
 )

@@ -2,12 +2,12 @@
 set -euo pipefail
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-    echo "Error: TinyTextEditor is a native macOS app and must be built on macOS." >&2
+    echo "Error: Scratchpad is a native macOS app and must be built on macOS." >&2
     exit 1
 fi
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="TinyTextEditor"
+APP_NAME="Scratchpad"
 BUILD_DIR="$ROOT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
@@ -48,7 +48,7 @@ cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS_DIR/Info.plist"
 chmod +x "$MACOS_DIR/$APP_NAME"
 
 echo "Generating AppIcon.icns..."
-swift "$ROOT_DIR/scripts/generate_icon.swift" "$RESOURCES_DIR/AppIcon.icns"
+swift "$ROOT_DIR/scripts/generate_icon.swift" "$RESOURCES_DIR/AppIcon.icns" "$ROOT_DIR/Resources/AppIconSource.png"
 
 if command -v codesign >/dev/null 2>&1; then
     echo "Ad-hoc signing $APP_BUNDLE..."
